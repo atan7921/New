@@ -1,0 +1,556 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>智慧溫室澆灌模擬</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: 3D stage left, readouts + moisture history + controls in a side panel; stacks on phones. Single dark look by choice. */
+:root {
+  --bg: #0b1514;
+  --surface: #122220;
+  --line: #24403b;
+  --fg: #e4f1ed;
+  --muted: #8fada5;
+  --leaf: #7bd88f;
+  --water: #62c7e6;
+  --warn: #ff8f4d;
+  --font: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Heiti TC", system-ui, sans-serif;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px;
+  box-sizing: border-box;
+}
+* { box-sizing: border-box; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; max-width: 1280px; margin: 0 auto; }
+.stage { position: relative; min-width: 0; height: 600px; max-height: 80vh; min-height: 380px; border-radius: 14px; overflow: hidden; background: #0b1514; border: 1px solid var(--line); }
+#gl { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#gl:active { cursor: grabbing; }
+.hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: rgba(11, 21, 20, .72); padding: 6px 10px; border-radius: 8px; }
+.badge { position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 8px; background: rgba(11, 21, 20, .78); border: 1px solid var(--line); padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.badge.on .dot { background: var(--water); box-shadow: 0 0 0 3px rgba(98, 199, 230, .25); }
+.panel { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.25; text-wrap: balance; }
+.sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.reads { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+.lab { font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.big { font-size: 44px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.big small { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.mid { font-size: 20px; line-height: 1.3; font-weight: 600; margin-top: 4px; }
+.rule { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+#chart { display: block; width: 100%; height: 130px; margin-top: 8px; }
+.bar { height: 8px; background: #0b1514; border-radius: 6px; overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; width: 0; transition: background .3s; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; }
+button { font: inherit; font-size: 14px; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--leaf); color: #082015; border-color: var(--leaf); font-weight: 700; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+.ctl { margin-top: 14px; }
+.ctl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.ctl output { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 600; }
+input[type=range] { width: 100%; accent-color: var(--leaf); }
+.status { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.status b { color: var(--fg); font-weight: 600; }
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 480px; min-height: 340px; }
+}
+</style>
+
+<div class="app">
+  <section class="stage" id="stage">
+    <canvas id="gl" aria-label="智慧溫室自動澆灌 3D 場景，可拖曳旋轉"></canvas>
+    <div class="badge" id="badge"><span class="dot"></span><span id="badgeText">抽水馬達 M2 停止</span></div>
+    <div class="hint">拖曳旋轉　滾輪或雙指縮放</div>
+  </section>
+
+  <aside class="panel">
+    <header>
+      <h1>智慧溫室澆灌模擬</h1>
+      <p class="sub">土壤濕度感測器讀到低於 50%，抽水馬達 M2 開始澆灌，濕度達到 100% 才停止。</p>
+    </header>
+
+    <div class="card">
+      <div class="reads">
+        <div>
+          <div class="lab">土壤濕度</div>
+          <div class="big" id="sVal">46<small>%</small></div>
+        </div>
+        <div>
+          <div class="lab">抽水馬達 M2</div>
+          <div class="mid" id="pVal">澆灌中</div>
+          <div class="lab" style="margin-top:10px">水箱水位</div>
+          <div class="bar"><i id="tankBar"></i></div>
+        </div>
+      </div>
+      <p class="rule">濕度 &lt; 50% 啟動，達到 100% 停止。兩者之間維持原狀。單次抽水超過 60 秒會強制停止並冷卻 120 秒。</p>
+    </div>
+
+    <div class="card">
+      <div class="lab">最近 200 秒土壤濕度（藍色底為 M2 運轉）</div>
+      <canvas id="chart"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="lab">模擬速度</div>
+      <div class="seg" role="group" aria-label="模擬速度">
+        <button id="sp1" aria-pressed="false">1 倍</button>
+        <button id="sp3" aria-pressed="true">3 倍</button>
+        <button id="sp8" aria-pressed="false">8 倍</button>
+      </div>
+      <div class="ctl">
+        <label for="sun">日照強度（土壤蒸發快慢）<output id="sunOut">60 %</output></label>
+        <input id="sun" type="range" min="0" max="100" step="5" value="60">
+      </div>
+      <div class="btns">
+        <button id="dry">模擬乾旱</button>
+        <button id="refill">補滿水箱</button>
+      </div>
+    </div>
+
+    <div class="card status" id="status"></div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('gl');
+  var g = canvas.getContext('2d');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+
+  /* ---------- Arduino parameters (same as the sketch) ---------- */
+  var ON_PCT = 50, OFF_PCT = 100, MAX_PUMP = 60, COOLDOWN = 120;
+
+  /* ---------- state ---------- */
+  var S = { soil: 72, pump: false, pt: 0, cool: 0, tank: 100, sun: 0.6, speed: 3, flow: 0, spin: 0, spinA: 0, stress: 0, t: 0, acc: 0 };
+
+  function simulate(dt) {
+    var evap = 0.45 + 1.1 * S.sun;
+    S.soil -= evap * dt;
+    if (S.cool > 0) S.cool = Math.max(0, S.cool - dt);
+    if (S.pump) {
+      S.pt += dt;
+      if (S.tank > 0) { S.soil += 4 * dt; S.tank = Math.max(0, S.tank - 1.5 * dt); }
+    }
+    S.soil = clamp(S.soil, 0, 100);
+    /* controller: reads the sensor after the soil has changed, like loop() in the sketch */
+    if (S.cool === 0 && S.soil < ON_PCT) { if (!S.pump) S.pt = 0; S.pump = true; }
+    else if (S.soil >= OFF_PCT) S.pump = false;
+    if (S.pump && S.pt > MAX_PUMP) { S.pump = false; S.cool = COOLDOWN; }
+  }
+
+  /* ---------- UI ---------- */
+  var sVal = $('sVal'), pVal = $('pVal'), tankBar = $('tankBar'), badge = $('badge'), badgeText = $('badgeText'), statusEl = $('status');
+  var SPEEDS = [['sp1', 1], ['sp3', 3], ['sp8', 8]];
+  SPEEDS.forEach(function (a) {
+    $(a[0]).onclick = function () {
+      S.speed = a[1];
+      SPEEDS.forEach(function (b) { $(b[0]).setAttribute('aria-pressed', b[1] === a[1]); });
+    };
+  });
+  $('sun').oninput = function () { S.sun = +this.value / 100; $('sunOut').textContent = this.value + ' %'; };
+  $('dry').onclick = function () { S.soil = Math.min(S.soil, 30); };
+  $('refill').onclick = function () { S.tank = 100; };
+
+  /* ---------- history chart ---------- */
+  var MAX = 400, SAMPLE = 0.5, hist = [];
+  var cv = $('chart'), cx = cv.getContext('2d');
+  function sizeChart() {
+    var d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(cv.clientWidth * d);
+    cv.height = Math.round(cv.clientHeight * d);
+    cx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  function drawChart() {
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w) return;
+    cx.clearRect(0, 0, w, h);
+    var l = 30, r = 6, tp = 8, b = 6, yMin = 0, yMax = 105;
+    var X = function (i) { return l + (i + (MAX - hist.length)) / (MAX - 1) * (w - l - r); };
+    var Y = function (v) { return tp + (1 - (v - yMin) / (yMax - yMin)) * (h - tp - b); };
+    cx.font = '11px system-ui, sans-serif'; cx.textBaseline = 'middle';
+    cx.fillStyle = 'rgba(98,199,230,0.16)';
+    var st = -1;
+    for (var i = 0; i <= hist.length; i++) {
+      var on = i < hist.length && hist[i].p;
+      if (on && st < 0) st = i;
+      if (!on && st >= 0) { cx.fillRect(X(st), tp, X(i - 1) - X(st) + 1, h - tp - b); st = -1; }
+    }
+    [[50, '#ff8f4d'], [100, '#62c7e6']].forEach(function (a) {
+      cx.strokeStyle = a[1]; cx.fillStyle = a[1]; cx.lineWidth = 1; cx.setLineDash([4, 4]);
+      cx.beginPath(); cx.moveTo(l, Y(a[0])); cx.lineTo(w - r, Y(a[0])); cx.stroke(); cx.setLineDash([]);
+      cx.fillText(a[0], 2, Y(a[0]));
+    });
+    cx.fillStyle = '#8fada5'; cx.fillText('0', 2, Y(0) - 2);
+    if (hist.length > 1) {
+      cx.strokeStyle = '#7bd88f'; cx.lineWidth = 2; cx.lineJoin = 'round'; cx.beginPath();
+      hist.forEach(function (p, i) { if (i === 0) cx.moveTo(X(i), Y(p.v)); else cx.lineTo(X(i), Y(p.v)); });
+      cx.stroke();
+      cx.fillStyle = '#e4f1ed'; cx.beginPath(); cx.arc(X(hist.length - 1), Y(hist[hist.length - 1].v), 3.5, 0, 6.283); cx.fill();
+    }
+  }
+  function pushSample() { hist.push({ v: S.soil, p: S.pump }); if (hist.length > MAX) hist.shift(); }
+
+  /* =====================================================================
+     Small software 3D renderer (Canvas 2D). No WebGL and no libraries.
+     ===================================================================== */
+  var VW = 1, VH = 1, DPR = 1, FOC = 1;
+  var cam = { theta: -0.55, phi: 1.1, r: 16, auto: !reduce };
+  var TGT = [-0.9, 1.1, 0];
+  var eye = [0, 0, 0], fwd = [0, 0, -1], rgt = [1, 0, 0], upv = [0, 1, 0];
+
+  var sub = function (a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; };
+  var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+  var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+  var norm = function (a) { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  var LIGHT = norm([0.5, 0.8, 0.45]);
+
+  function setupCam() {
+    eye = [TGT[0] + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta),
+           TGT[1] + cam.r * Math.cos(cam.phi),
+           TGT[2] + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta)];
+    fwd = norm(sub(TGT, eye)); rgt = norm(cross(fwd, [0, 1, 0])); upv = cross(rgt, fwd);
+    FOC = Math.min(VH * 1.34, VW * 1.05) * (16 / cam.r > 1.6 ? 1.6 : 1) ;
+    FOC = Math.min(VH * 1.34, VW * 1.05);
+  }
+  function proj(p) {
+    var d = sub(p, eye), z = dot(d, fwd);
+    return [VW / 2 + FOC * dot(d, rgt) / z, VH / 2 - FOC * dot(d, upv) / z, z];
+  }
+  var rgba = function (c, a, k) {
+    k = k === undefined ? 1 : k;
+    return 'rgba(' + Math.round(clamp(c[0] * k, 0, 255)) + ',' + Math.round(clamp(c[1] * k, 0, 255)) + ',' + Math.round(clamp(c[2] * k, 0, 255)) + ',' + (a === undefined ? 1 : a) + ')';
+  };
+  var lerpC = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+
+  var L = null, labels = [];
+  /* a polygon with an optional normal: back faces are dropped, the rest is lit by the sun */
+  function face(pts, col, n, a, twoSided) {
+    var c = [0, 0, 0], i;
+    for (i = 0; i < pts.length; i++) { c[0] += pts[i][0]; c[1] += pts[i][1]; c[2] += pts[i][2]; }
+    c = [c[0] / pts.length, c[1] / pts.length, c[2] / pts.length];
+    var k = 1;
+    if (n) {
+      var facing = dot(n, sub(eye, c));
+      if (!twoSided && facing <= 0) return;
+      var d = dot(n, LIGHT); if (twoSided) d = Math.abs(d);
+      k = 0.42 + 0.62 * Math.max(0, d);
+    }
+    var sp = [], zs = 0;
+    for (i = 0; i < pts.length; i++) {
+      var q = proj(pts[i]); if (q[2] < 0.5) return;
+      sp.push(q); zs += q[2];
+    }
+    L.push({ t: 0, z: zs / pts.length, p: sp, f: rgba(col, a, k), solid: (a === undefined || a >= 0.5) });
+  }
+  function seg(a, b, wWorld, col, al) {
+    var pa = proj(a), pb = proj(b);
+    if (pa[2] < 0.5 || pb[2] < 0.5) return;
+    var z = (pa[2] + pb[2]) / 2;
+    L.push({ t: 1, z: z, a: pa, b: pb, w: Math.max(1, wWorld * FOC / z), f: rgba(col, al) });
+  }
+  function line(a, b, wWorld, col, al) {          // long line, cut so depth sorting stays sensible
+    var len = Math.sqrt(dot(sub(b, a), sub(b, a))), n = Math.max(1, Math.ceil(len / 0.7));
+    for (var i = 0; i < n; i++) {
+      var t0 = i / n, t1 = (i + 1) / n;
+      seg([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, a[2] + (b[2] - a[2]) * t0],
+          [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, a[2] + (b[2] - a[2]) * t1], wWorld, col, al);
+    }
+  }
+  function dotAt(p, rWorld, col, al) {
+    var q = proj(p); if (q[2] < 0.5) return;
+    L.push({ t: 2, z: q[2], x: q[0], y: q[1], r: Math.max(0.8, rWorld * FOC / q[2]), f: rgba(col, al) });
+  }
+  function label(p, text) { var q = proj(p); if (q[2] > 0.5) labels.push({ x: q[0], y: q[1], s: text }); }
+
+  function box(cx, y0, cz, sx, sy, sz, col, a) {
+    var hx = sx / 2, hz = sz / 2, y1 = y0 + sy;
+    face([[cx - hx, y1, cz - hz], [cx + hx, y1, cz - hz], [cx + hx, y1, cz + hz], [cx - hx, y1, cz + hz]], col, [0, 1, 0], a);
+    face([[cx - hx, y0, cz + hz], [cx + hx, y0, cz + hz], [cx + hx, y1, cz + hz], [cx - hx, y1, cz + hz]], col, [0, 0, 1], a);
+    face([[cx + hx, y0, cz - hz], [cx - hx, y0, cz - hz], [cx - hx, y1, cz - hz], [cx + hx, y1, cz - hz]], col, [0, 0, -1], a);
+    face([[cx + hx, y0, cz + hz], [cx + hx, y0, cz - hz], [cx + hx, y1, cz - hz], [cx + hx, y1, cz + hz]], col, [1, 0, 0], a);
+    face([[cx - hx, y0, cz - hz], [cx - hx, y0, cz + hz], [cx - hx, y1, cz + hz], [cx - hx, y1, cz - hz]], col, [-1, 0, 0], a);
+  }
+  function prism(cx, cz, r, y0, y1, n, col, a, top) {
+    var topPts = [];
+    for (var i = 0; i < n; i++) {
+      var a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, am = (a0 + a1) / 2;
+      face([[cx + r * Math.cos(a0), y0, cz + r * Math.sin(a0)], [cx + r * Math.cos(a1), y0, cz + r * Math.sin(a1)],
+            [cx + r * Math.cos(a1), y1, cz + r * Math.sin(a1)], [cx + r * Math.cos(a0), y1, cz + r * Math.sin(a0)]],
+           col, [Math.cos(am), 0, Math.sin(am)], a);
+      topPts.push([cx + r * Math.cos(a0), y1, cz + r * Math.sin(a0)]);
+    }
+    if (top) face(topPts, col, [0, 1, 0], a);
+  }
+
+  /* world data */
+  var PIPE = [[-5.3, 0.3, -1.1], [-4.85, 0.3, -0.45], [-4.2, 0.45, 0], [-3.4, 0.6, 0], [3.4, 0.6, 0]];
+  var PIPE_LEN = [0], i0;
+  for (i0 = 1; i0 < PIPE.length; i0++) { var dd = sub(PIPE[i0], PIPE[i0 - 1]); PIPE_LEN.push(PIPE_LEN[i0 - 1] + Math.sqrt(dot(dd, dd))); }
+  function pipeAt(u) {
+    var d = u * PIPE_LEN[PIPE_LEN.length - 1], i = 1;
+    while (i < PIPE_LEN.length - 1 && PIPE_LEN[i] < d) i++;
+    var t = (d - PIPE_LEN[i - 1]) / (PIPE_LEN[i] - PIPE_LEN[i - 1]), a = PIPE[i - 1], b = PIPE[i];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+  var FLOW_N = 70, flowU = [], EMIT = [], drops = [];
+  for (i0 = 0; i0 < FLOW_N; i0++) flowU.push(i0 / FLOW_N);
+  for (i0 = 0; i0 < 8; i0++) { EMIT.push(-2.8 + i0 * 0.8); for (var j0 = 0; j0 < 2; j0++) drops.push({ x: -2.8 + i0 * 0.8, z: j0 ? 0.03 : -0.03, y: 0.5 - Math.random() * 0.14, v: 0.5 + Math.random() * 0.3 }); }
+  var PLANTS = [];
+  for (var ix = 0; ix < 4; ix++) for (var iz = 0; iz < 2; iz++) PLANTS.push({ x: -2.4 + ix * 1.6, z: iz ? 0.6 : -0.6, a0: ix + iz, ph: (ix * 3 + iz * 5) % 6.28 });
+
+  var FW = 4, FD = 3, FH = 2.4, FP = 3.6;
+  var GREEN = [63, 157, 74], DRYC = [181, 155, 58], SOIL_DRY = [154, 118, 80], SOIL_WET = [36, 23, 15];
+
+  function sceneStep(dt) {
+    S.t += dt;
+    var wet = S.pump && S.tank > 0;
+    S.flow += ((wet ? 1 : 0) - S.flow) * Math.min(1, dt * 4);
+    S.spin += ((S.pump ? 1 : 0) - S.spin) * Math.min(1, dt * 4);
+    S.spinA += S.spin * dt * 20;
+    S.stress += (clamp((45 - S.soil) / 25, 0, 1) - S.stress) * Math.min(1, dt * 2);
+    for (var i = 0; i < FLOW_N; i++) flowU[i] = (flowU[i] + dt * 0.22 * S.flow) % 1;
+    for (var j = 0; j < drops.length; j++) {
+      var d = drops[j];
+      d.y -= d.v * dt * 1.2 * (0.3 + S.flow);
+      if (d.y < 0.36) d.y = 0.5;
+    }
+  }
+
+  function buildScene() {
+    var base = [], main = [], glass = [];
+    labels = [];
+
+    /* ground, planter bed (drawn first so everything else sits on top) */
+    L = base;
+    var gp = [];
+    for (var gi = 0; gi < 36; gi++) gp.push([16 * Math.cos(gi / 36 * 6.2832) - 1, 0, 16 * Math.sin(gi / 36 * 6.2832)]);
+    face(gp, [20, 48, 42], null, 1);
+    box(0, 0, 0, 6.6, 0.3, 2.4, [109, 81, 57], 1);
+    var soilC = lerpC(SOIL_DRY, SOIL_WET, S.soil / 100);
+    box(0, 0.3, 0, 6.4, 0.04, 2.2, soilC, 1);
+
+    L = main;
+    /* frame */
+    var fc = [207, 233, 224];
+    var bar = function (a, b) { line(a, b, 0.06, fc, 0.95); };
+    [[-FW, -FD], [FW, -FD], [FW, FD], [-FW, FD]].forEach(function (c) { bar([c[0], 0, c[1]], [c[0], FH, c[1]]); });
+    bar([-FW, 0, 0], [-FW, FP, 0]); bar([FW, 0, 0], [FW, FP, 0]);
+    [[-FW, -FD, FW, -FD], [FW, -FD, FW, FD], [FW, FD, -FW, FD], [-FW, FD, -FW, -FD]].forEach(function (s) {
+      bar([s[0], 0.02, s[1]], [s[2], 0.02, s[3]]); bar([s[0], FH, s[1]], [s[2], FH, s[3]]);
+    });
+    bar([-FW, FP, 0], [FW, FP, 0]);
+    [-4, -2, 0, 2, 4].forEach(function (x) { bar([x, FH, FD], [x, FP, 0]); bar([x, FP, 0], [x, FH, -FD]); });
+    [-2, 0, 2].forEach(function (x) { bar([x, 0, FD], [x, FH, FD]); bar([x, 0, -FD], [x, FH, -FD]); });
+
+    /* plants */
+    var droop = 0.45 - S.stress * 1.2, leafC = lerpC(GREEN, DRYC, S.stress);
+    PLANTS.forEach(function (p) {
+      var lean = 0.05 + Math.sin(S.t * 0.8 + p.ph) * 0.01;
+      var base0 = [p.x, 0.34, p.z], top = [p.x + lean * 0.9, 0.34 + 0.95 * (1 - S.stress * 0.15), p.z];
+      line(base0, top, 0.07, [77, 154, 79], 1);
+      for (var k = 0; k < 7; k++) {
+        var yy = 0.34 + 0.14 + k * 0.12, ang = k * 2.4 + p.a0, e = droop + Math.sin(S.t * 1.2 + p.ph + k) * 0.03;
+        var dir = [Math.cos(ang) * Math.cos(e), Math.sin(e), Math.sin(ang) * Math.cos(e)];
+        var perp = [-Math.sin(ang), 0, Math.cos(ang)], len = 0.52 - k * 0.015, w = 0.15;
+        var o = [p.x + lean * (yy - 0.34), yy, p.z];
+        var m = [o[0] + dir[0] * len * 0.45, o[1] + dir[1] * len * 0.45, o[2] + dir[2] * len * 0.45];
+        face([o, [m[0] + perp[0] * w, m[1], m[2] + perp[2] * w], [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len],
+              [m[0] - perp[0] * w, m[1], m[2] - perp[2] * w]], leafC, norm(cross(dir, perp)), 1, true);
+      }
+    });
+
+    /* water tank */
+    var tx = -6.1, tz = -1.3, hw = 1.9 * (S.tank / 100);
+    prism(tx, tz, 0.9, 0, 0.05, 20, [207, 233, 224], 1, true);
+    if (hw > 0.01) prism(tx, tz, 0.8, 0.05, 0.05 + hw, 20, [58, 176, 224], 0.92, true);
+    prism(tx, tz, 0.85, 0.05, 2.0, 20, [207, 233, 224], 0.2, false);
+
+    /* pump M2 */
+    var px = -4.85, pz = -0.45;
+    box(px, 0, pz, 0.6, 0.36, 0.44, [47, 125, 225], 1);
+    box(px - 0.38, 0.08, pz + 0.1, 0.2, 0.14, 0.14, [32, 40, 42], 1);
+    for (var bi = 0; bi < 3; bi++) {
+      var ba = S.spinA + bi * 2.094;
+      seg([px, 0.4, pz], [px + Math.cos(ba) * 0.2, 0.4, pz + Math.sin(ba) * 0.2], 0.05, [242, 246, 247], 1);
+    }
+
+    /* pipe, drip emitters */
+    for (var pi = 1; pi < PIPE.length; pi++) line(PIPE[pi - 1], PIPE[pi], 0.09, [34, 42, 44], 1);
+    EMIT.forEach(function (x) { seg([x, 0.6, 0], [x, 0.5, 0], 0.05, [34, 42, 44], 1); });
+    if (S.flow > 0.02) {
+      for (var fi = 0; fi < FLOW_N; fi++) dotAt(pipeAt(flowU[fi]), 0.055, [143, 224, 255], S.flow * 0.95);
+      drops.forEach(function (d) { dotAt([d.x, d.y, d.z], 0.045, [143, 224, 255], S.flow * 0.95); });
+    }
+
+    /* soil moisture sensor */
+    var sx = 0.8, sz = -0.95;
+    box(sx, 0.2, sz, 0.14, 0.58, 0.03, [216, 194, 122], 1);
+    box(sx, 0.78, sz, 0.26, 0.26, 0.05, [47, 125, 225], 1);
+
+    /* Arduino */
+    var ax = 1.9, az = 2.2;
+    box(ax, 0, az, 0.9, 0.4, 0.7, [109, 81, 57], 1);
+    box(ax, 0.4, az, 0.8, 0.05, 0.6, [27, 122, 99], 1);
+    box(ax - 0.1, 0.45, az - 0.1, 0.3, 0.05, 0.14, [21, 25, 26], 1);
+    dotAt([ax + 0.25, 0.51, az + 0.18], 0.05, S.pump ? [98, 199, 230] : [61, 220, 132], 1);
+    line([sx, 1.0, sz], [1.0, 1.5, 0.2], 0.03, [230, 230, 230], 1);
+    line([1.0, 1.5, 0.2], [1.6, 1.0, 1.7], 0.03, [230, 230, 230], 1);
+    line([1.6, 1.0, 1.7], [1.75, 0.5, 2.0], 0.03, [230, 230, 230], 1);
+    [[[2.0, 0.45, 2.0], [1.4, 0.05, 2.5]], [[1.4, 0.05, 2.5], [-3.5, 0.05, 2.6]], [[-3.5, 0.05, 2.6], [-5.0, 0.05, 1.0]], [[-5.0, 0.05, 1.0], [-4.85, 0.3, -0.2]]]
+      .forEach(function (s) { line(s[0], s[1], 0.035, [224, 67, 47], 1); });
+
+    label([tx, 2.35, tz], '水箱'); label([px, 0.95, pz], '抽水馬達 M2');
+    label([sx, 1.35, sz], '土壤濕度感測器'); label([ax, 0.95, az], 'Arduino');
+
+    /* glass panes */
+    L = glass;
+    var gc = [190, 234, 223], ga = 0.085;
+    face([[-FW, 0, FD], [FW, 0, FD], [FW, FH, FD], [-FW, FH, FD]], gc, null, ga);
+    face([[-FW, 0, -FD], [FW, 0, -FD], [FW, FH, -FD], [-FW, FH, -FD]], gc, null, ga);
+    face([[-FW, 0, -FD], [-FW, 0, FD], [-FW, FH, FD], [-FW, FH, -FD]], gc, null, ga);
+    face([[FW, 0, -FD], [FW, 0, FD], [FW, FH, FD], [FW, FH, -FD]], gc, null, ga);
+    face([[-FW, FH, FD], [FW, FH, FD], [FW, FP, 0], [-FW, FP, 0]], gc, null, ga);
+    face([[-FW, FH, -FD], [FW, FH, -FD], [FW, FP, 0], [-FW, FP, 0]], gc, null, ga);
+    face([[-FW, FH, -FD], [-FW, FH, FD], [-FW, FP, 0]], gc, null, ga);
+    face([[FW, FH, -FD], [FW, FH, FD], [FW, FP, 0]], gc, null, ga);
+
+    return [base, main, glass];
+  }
+
+  function flush(list) {
+    list.sort(function (a, b) { return b.z - a.z; });
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (it.t === 0) {
+        g.beginPath(); g.moveTo(it.p[0][0], it.p[0][1]);
+        for (var k = 1; k < it.p.length; k++) g.lineTo(it.p[k][0], it.p[k][1]);
+        g.closePath(); g.fillStyle = it.f; g.fill();
+        if (it.solid) { g.strokeStyle = it.f; g.lineWidth = 0.8; g.stroke(); }
+      } else if (it.t === 1) {
+        g.strokeStyle = it.f; g.lineWidth = it.w; g.beginPath(); g.moveTo(it.a[0], it.a[1]); g.lineTo(it.b[0], it.b[1]); g.stroke();
+      } else {
+        g.fillStyle = it.f; g.beginPath(); g.arc(it.x, it.y, it.r, 0, 6.2832); g.fill();
+      }
+    }
+  }
+
+  function render() {
+    setupCam();
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var sky = g.createLinearGradient(0, 0, 0, VH);
+    sky.addColorStop(0, '#0b1514'); sky.addColorStop(1, '#112621');
+    g.fillStyle = sky; g.fillRect(0, 0, VW, VH);
+
+    var sp = proj([9, 10, -4]);
+    if (sp[2] > 0.5) {
+      var rad = 0.9 * FOC / sp[2] * (0.85 + 0.55 * S.sun);
+      var gl = g.createRadialGradient(sp[0], sp[1], 0, sp[0], sp[1], rad * 3.2);
+      gl.addColorStop(0, 'rgba(255,178,90,' + (0.25 + 0.25 * S.sun) + ')'); gl.addColorStop(1, 'rgba(255,178,90,0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(sp[0], sp[1], rad * 3.2, 0, 6.2832); g.fill();
+      g.fillStyle = '#ffd37a'; g.beginPath(); g.arc(sp[0], sp[1], rad, 0, 6.2832); g.fill();
+    }
+
+    var parts = buildScene();
+    flush(parts[0]); flush(parts[1]); flush(parts[2]);
+
+    g.font = '600 12px ' + getComputedStyle(document.body).fontFamily;
+    g.textBaseline = 'middle'; g.textAlign = 'center';
+    labels.forEach(function (lb) {
+      var w = g.measureText(lb.s).width + 14, h = 22, x = lb.x - w / 2, y = lb.y - h / 2;
+      g.fillStyle = 'rgba(11,21,20,0.85)'; g.strokeStyle = '#3b6a60'; g.lineWidth = 1;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x, y, w, h, 6); else g.rect(x, y, w, h);
+      g.fill(); g.stroke();
+      g.fillStyle = '#e4f1ed'; g.fillText(lb.s, lb.x, lb.y + 0.5);
+    });
+  }
+
+  /* ---------- camera orbit input ---------- */
+  var ptrs = {}, pinch = 0;
+  canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; cam.auto = false; });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return;
+    var ids = Object.keys(ptrs);
+    if (ids.length === 2) {
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) cam.r = clamp(cam.r * pinch / d, 9, 26);
+      pinch = d; return;
+    }
+    cam.theta -= (e.clientX - p.x) * 0.006;
+    cam.phi = clamp(cam.phi - (e.clientY - p.y) * 0.006, 0.3, 1.5);
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  });
+  var endPtr = function (e) { delete ptrs[e.pointerId]; pinch = 0; };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); cam.auto = false; cam.r = clamp(cam.r * (1 + e.deltaY * 0.001), 9, 26); }, { passive: false });
+
+  function resize() {
+    sizeChart();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    VW = Math.max(1, stage.clientWidth); VH = Math.max(1, stage.clientHeight);
+    canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+    drawChart();
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else window.addEventListener('resize', resize);
+
+  /* ---------- HUD ---------- */
+  function hud() {
+    sVal.firstChild.nodeValue = Math.round(S.soil);
+    sVal.style.color = S.soil < ON_PCT ? 'var(--warn)' : (S.soil >= 99.5 ? 'var(--water)' : 'var(--fg)');
+    var state = S.pump ? '澆灌中' : (S.cool > 0 ? '冷卻中' : '停止');
+    pVal.textContent = state;
+    pVal.style.color = S.pump ? 'var(--water)' : (S.cool > 0 ? 'var(--warn)' : 'var(--muted)');
+    tankBar.style.width = S.tank.toFixed(0) + '%';
+    tankBar.style.background = S.tank < 20 ? 'var(--warn)' : 'var(--water)';
+    badge.classList.toggle('on', S.pump);
+    badgeText.textContent = S.pump ? (S.tank > 0 ? '抽水馬達 M2 運轉，澆灌中' : '抽水馬達 M2 空轉，水箱沒水') : (S.cool > 0 ? '抽水馬達 M2 冷卻中' : '抽水馬達 M2 停止');
+    var sys;
+    if (S.pump && S.tank <= 0) sys = '<b>水箱沒水，M2 空轉。</b>' + Math.max(0, Math.ceil(MAX_PUMP - S.pt)) + ' 秒後超時保護會停止馬達，請補滿水箱。';
+    else if (S.cool > 0) sys = '<b>超時保護中。</b>M2 暫停，還要 ' + Math.ceil(S.cool) + ' 秒才會重新判斷。';
+    else if (S.pump) sys = '<b>土壤偏乾，M2 澆灌中。</b>要到濕度達到 100% 才會停止。';
+    else sys = '<b>濕度正常，M2 待命。</b>濕度降到 50% 以下會自動開始澆灌。';
+    var plant = S.stress > 0.5 ? '植株缺水，葉片下垂變黃。' : (S.stress > 0.1 ? '植株有點缺水。' : '植株水分充足。');
+    statusEl.innerHTML = sys + '<br>' + plant;
+  }
+
+  /* ---------- loop ---------- */
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var sdt = dt * S.speed;
+    simulate(sdt);
+    S.acc += sdt;
+    var pushed = false;
+    while (S.acc >= SAMPLE) { S.acc -= SAMPLE; pushSample(); pushed = true; }
+    sceneStep(dt);
+    if (cam.auto) cam.theta = -0.55 + Math.sin(S.t * 0.22) * 0.5;
+    hud();
+    if (pushed) drawChart();
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  /* pre-fill history so the chart is complete on first view */
+  for (var s = 0; s < 150; s++) { simulate(SAMPLE); pushSample(); }
+  S.tank = 100; S.flow = S.pump ? 1 : 0; S.spin = S.pump ? 1 : 0;
+  S.stress = clamp((45 - S.soil) / 25, 0, 1);
+
+  resize(); hud(); drawChart(); render();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
