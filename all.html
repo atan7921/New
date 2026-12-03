@@ -1,0 +1,568 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>小管家三兄弟溫室</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: 3D greenhouse on the left; on the right three butler cards (eyes reading, hands state, one slider each) and a plant mood card. Stacks on phones. Single dark look by choice. */
+:root {
+  --bg: #0b1514;
+  --surface: #122220;
+  --line: #24403b;
+  --fg: #e4f1ed;
+  --muted: #8fada5;
+  --leaf: #7bd88f;
+  --heat: #ff8f4d;
+  --water: #62c7e6;
+  --lamp: #ff9ae0;
+  --font: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Heiti TC", system-ui, sans-serif;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px;
+  box-sizing: border-box;
+}
+* { box-sizing: border-box; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; max-width: 1320px; margin: 0 auto; }
+.stage { position: relative; min-width: 0; height: 640px; max-height: 84vh; min-height: 380px; border-radius: 14px; overflow: hidden; background: #0b1514; border: 1px solid var(--line); }
+#gl { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#gl:active { cursor: grabbing; }
+.hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: rgba(11, 21, 20, .72); padding: 6px 10px; border-radius: 8px; }
+.tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
+.tools button { padding: 7px 10px; font-size: 12px; background: rgba(11, 21, 20, .78); }
+.panel { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.25; text-wrap: balance; }
+.sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.name { font-size: 15px; font-weight: 700; }
+.pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.on { color: #0b1514; border-color: transparent; }
+#c1 .pill.on { background: var(--heat); }
+#c2 .pill.on { background: var(--water); }
+#c3 .pill.on { background: var(--lamp); }
+.row { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+.num { font-size: 34px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.num small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+.eyes { font-size: 12px; color: var(--muted); }
+.say { margin: 8px 0 0; font-size: 14px; line-height: 1.55; min-height: 2.9em; }
+.ctl { margin-top: 10px; }
+.ctl label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.ctl output { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 600; }
+input[type=range] { width: 100%; accent-color: var(--leaf); height: 28px; }
+.bar { height: 10px; background: #0b1514; border-radius: 6px; overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; width: 100%; background: var(--leaf); transition: width .3s, background .3s; }
+.mood { font-size: 14px; line-height: 1.6; margin-top: 8px; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+button { font: inherit; font-size: 14px; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--leaf); color: #082015; border-color: var(--leaf); font-weight: 700; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+@media (min-width: 901px) {
+  .app { align-items: start; }
+  .stage { position: sticky; top: 16px; }
+}
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 380px; min-height: 300px; position: sticky; top: 0; z-index: 5; }
+}
+</style>
+
+<div class="app">
+  <section class="stage" id="stage">
+    <canvas id="gl" aria-label="小管家三兄弟智慧溫室 3D 場景，可拖曳旋轉"></canvas>
+    <div class="tools"><button id="lbl" aria-pressed="true">顯示名稱</button></div>
+    <div class="hint">拖曳旋轉　滾輪或雙指縮放</div>
+  </section>
+
+  <aside class="panel">
+    <header>
+      <h1>小管家三兄弟溫室</h1>
+      <p class="sub">拉動滑桿改變天氣，看三位小管家怎麼照顧植物。每位管家都是：眼睛看、大腦想、手動作。</p>
+    </header>
+
+    <div class="card" id="c1">
+      <div class="head"><span class="name">溫度管家</span><span class="pill" id="p1">風扇 M1 休息</span></div>
+      <div class="row"><span class="num" id="n1">31.0<small>°C</small></span><span class="eyes">眼睛：DHT11，超過 30°C 開、降到 28°C 才關</span></div>
+      <p class="say" id="s1"></p>
+      <div class="ctl"><label for="amb">外面天氣熱度<output id="ambOut">35 °C</output></label>
+      <input id="amb" type="range" min="22" max="42" step="0.5" value="35"></div>
+    </div>
+
+    <div class="card" id="c2">
+      <div class="head"><span class="name">澆水管家</span><span class="pill" id="p2">水泵 M2 休息</span></div>
+      <div class="row"><span class="num" id="n2">46<small>%</small></span><span class="eyes">眼睛：土壤感測器，低於 50% 開、到 100% 停</span></div>
+      <p class="say" id="s2"></p>
+      <div class="ctl"><label for="moist">土壤濕度<output id="moistOut">46 %</output></label>
+      <input id="moist" type="range" min="0" max="100" step="1" value="46"></div>
+    </div>
+
+    <div class="card" id="c3">
+      <div class="head"><span class="name">補光管家</span><span class="pill" id="p3">LED D1 關閉</span></div>
+      <div class="row"><span class="num" id="n3">320</span><span class="eyes">眼睛：光敏電阻，低於 500 開、超過 500 關</span></div>
+      <p class="say" id="s3"></p>
+      <div class="ctl"><label for="light">天色亮度（0 全黑，1023 最亮）<output id="lightOut">320</output></label>
+      <input id="light" type="range" min="0" max="1023" step="1" value="320"></div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="name">植物心情</span><span class="pill" id="pm">開心</span></div>
+      <div class="bar"><i id="moodBar"></i></div>
+      <div class="mood" id="mood"></div>
+      <div class="btns">
+        <button id="demo">示範：熱天、乾土、天黑</button>
+        <button id="calm">全部恢復舒服</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('gl');
+  var g = canvas.getContext('2d');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+
+  /* ---------- rules (same numbers as the Arduino sketches) ---------- */
+  var T_ON = 30, T_OFF = 28, M_ON = 50, M_OFF = 100, L_ON = 500, L_OFF = 520, LED_BOOST = 520, NEED = 480;
+
+  var S = {
+    amb: 35, T: 31, M: 46, B: 320,
+    fan: false, pump: false, led: false,
+    fanSpin: 0, fanA: 0, flow: 0, glow: 0, stress: 0, pale: 0,
+    t: 0, labels: true
+  };
+
+  function simulate(dt) {
+    S.T += ((S.amb - S.T) * 0.12 - (S.fan ? 1.6 : 0)) * dt;
+    S.M = clamp(S.M - 0.8 * dt + (S.pump ? 8 * dt : 0), 0, 100);
+    if (S.T > T_ON) S.fan = true; else if (S.T < T_OFF) S.fan = false;
+    if (S.M < M_ON) S.pump = true; else if (S.M >= M_OFF) S.pump = false;
+    if (S.B < L_ON) S.led = true; else if (S.B > L_OFF) S.led = false;
+  }
+
+  /* ---------- UI ---------- */
+  var drag = { moist: false, light: false, amb: false };
+  ['moist', 'light', 'amb'].forEach(function (k) {
+    $(k).addEventListener('pointerdown', function () { drag[k] = true; });
+  });
+  window.addEventListener('pointerup', function () { drag.moist = drag.light = drag.amb = false; });
+  $('amb').oninput = function () { S.amb = +this.value; };
+  $('moist').oninput = function () { S.M = +this.value; };
+  $('light').oninput = function () { S.B = +this.value; };
+  $('lbl').onclick = function () { S.labels = !S.labels; this.setAttribute('aria-pressed', S.labels); };
+  $('demo').onclick = function () { S.amb = 38; S.T = 31; S.M = 30; S.B = 150; $('amb').value = 38; };
+  $('calm').onclick = function () { S.amb = 25; S.T = 25; S.M = 75; S.B = 800; $('amb').value = 25; };
+
+  function setPill(id, on, textOn, textOff) { var p = $(id); p.classList.toggle('on', on); p.textContent = on ? textOn : textOff; }
+
+  function hud() {
+    $('n1').firstChild.nodeValue = S.T.toFixed(1);
+    $('n1').style.color = S.fan ? 'var(--heat)' : 'var(--fg)';
+    setPill('p1', S.fan, '風扇 M1 吹風中', '風扇 M1 休息');
+    $('s1').textContent = S.fan ? (S.T > T_ON ? '超過 30°C 了，好熱！小管家開風扇幫植物吹風。' : '還在吹風，要降到 28°C 才會停。') : (S.T < T_OFF ? '溫度涼快，風扇休息。' : '溫度剛剛好，風扇休息。');
+    $('ambOut').textContent = S.amb.toFixed(1) + ' °C';
+
+    $('n2').firstChild.nodeValue = Math.round(S.M);
+    $('n2').style.color = S.pump ? 'var(--water)' : 'var(--fg)';
+    setPill('p2', S.pump, '水泵 M2 澆水中', '水泵 M2 休息');
+    $('s2').textContent = S.pump ? (S.M < M_ON ? '土壤口渴了！小管家在澆水，喝飽才會停。' : '還在澆水，要喝飽到 100% 才會停。') : (S.M >= 99.5 ? '土壤喝飽了，水泵休息。' : '土壤水夠喝，水泵休息。');
+    if (!drag.moist) $('moist').value = Math.round(S.M);
+    $('moistOut').textContent = Math.round(S.M) + ' %';
+
+    $('n3').textContent = Math.round(S.B);
+    $('n3').style.color = S.led ? 'var(--lamp)' : 'var(--fg)';
+    setPill('p3', S.led, 'LED D1 點亮', 'LED D1 關閉');
+    $('s3').textContent = S.led ? (S.B < L_ON ? '天暗了！小管家點亮小太陽幫植物補光。' : '快夠亮了，超過 520 才會關燈。') : '外面夠亮了，小太陽關掉。';
+    $('lightOut').textContent = Math.round(S.B);
+
+    var issues = [];
+    if (S.T > 33) issues.push('太熱了');
+    if (S.M < 30) issues.push('口渴了');
+    if (S.B + (S.led ? LED_BOOST : 0) < NEED) issues.push('太暗了');
+    var mood = 1 - Math.max(S.T > 33 ? clamp((S.T - 33) / 6, 0, 1) : 0, S.M < 30 ? clamp((30 - S.M) / 30, 0, 1) : 0, S.pale * 0.8);
+    $('moodBar').style.width = Math.round(mood * 100) + '%';
+    $('moodBar').style.background = mood > 0.7 ? 'var(--leaf)' : 'var(--heat)';
+    $('pm').textContent = issues.length ? '不太舒服' : '開心';
+    $('mood').textContent = issues.length ? '植物現在' + issues.join('、') + '，等小管家來幫忙。' : '溫度、水和光都剛剛好，植物長得很開心。';
+  }
+
+  /* =====================================================================
+     Small software 3D renderer (Canvas 2D). No WebGL and no libraries.
+     ===================================================================== */
+  var VW = 1, VH = 1, DPR = 1, FOC = 1;
+  var cam = { theta: -0.55, phi: 1.1, r: 16, auto: !reduce };
+  var TGT = [1.0, 1.2, 0];
+  var eye = [0, 0, 0], fwd = [0, 0, -1], rgt = [1, 0, 0], upv = [0, 1, 0];
+  var sub = function (a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; };
+  var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+  var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+  var norm = function (a) { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  var LIGHT = norm([0.5, 0.8, 0.45]);
+  var AMB = 1;
+
+  function setupCam() {
+    eye = [TGT[0] + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta),
+           TGT[1] + cam.r * Math.cos(cam.phi),
+           TGT[2] + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta)];
+    fwd = norm(sub(TGT, eye)); rgt = norm(cross(fwd, [0, 1, 0])); upv = cross(rgt, fwd);
+    FOC = Math.min(VH * 1.5, VW * 1.12);
+  }
+  function proj(p) {
+    var d = sub(p, eye), z = dot(d, fwd);
+    return [VW / 2 + FOC * dot(d, rgt) / z, VH / 2 - FOC * dot(d, upv) / z, z];
+  }
+  var rgba = function (c, a, k) {
+    k = k === undefined ? 1 : k;
+    return 'rgba(' + Math.round(clamp(c[0] * k, 0, 255)) + ',' + Math.round(clamp(c[1] * k, 0, 255)) + ',' + Math.round(clamp(c[2] * k, 0, 255)) + ',' + (a === undefined ? 1 : a) + ')';
+  };
+  var lerpC = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+
+  var L = null, labels = [];
+  function face(pts, col, n, a, twoSided) {
+    var c = [0, 0, 0], i;
+    for (i = 0; i < pts.length; i++) { c[0] += pts[i][0]; c[1] += pts[i][1]; c[2] += pts[i][2]; }
+    c = [c[0] / pts.length, c[1] / pts.length, c[2] / pts.length];
+    var k = 1;
+    if (n) {
+      if (!twoSided && dot(n, sub(eye, c)) <= 0) return;
+      var d = dot(n, LIGHT); if (twoSided) d = Math.abs(d);
+      k = (0.42 + 0.62 * Math.max(0, d)) * AMB;
+    }
+    var sp = [], zs = 0;
+    for (i = 0; i < pts.length; i++) {
+      var q = proj(pts[i]); if (q[2] < 0.5) return;
+      sp.push(q); zs += q[2];
+    }
+    L.push({ t: 0, z: zs / pts.length, p: sp, f: rgba(col, a, k), solid: (a === undefined || a >= 0.5) });
+  }
+  function seg(a, b, wWorld, col, al) {
+    var pa = proj(a), pb = proj(b);
+    if (pa[2] < 0.5 || pb[2] < 0.5) return;
+    var z = (pa[2] + pb[2]) / 2;
+    L.push({ t: 1, z: z, a: pa, b: pb, w: Math.max(1, wWorld * FOC / z), f: rgba(col, al) });
+  }
+  function line(a, b, wWorld, col, al) {
+    var len = Math.sqrt(dot(sub(b, a), sub(b, a))), n = Math.max(1, Math.ceil(len / 0.7));
+    for (var i = 0; i < n; i++) {
+      var t0 = i / n, t1 = (i + 1) / n;
+      seg([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, a[2] + (b[2] - a[2]) * t0],
+          [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, a[2] + (b[2] - a[2]) * t1], wWorld, col, al);
+    }
+  }
+  function dotAt(p, rWorld, col, al) {
+    var q = proj(p); if (q[2] < 0.5) return;
+    L.push({ t: 2, z: q[2], x: q[0], y: q[1], r: Math.max(0.8, rWorld * FOC / q[2]), f: rgba(col, al) });
+  }
+  function label(p, text) { if (!S.labels) return; var q = proj(p); if (q[2] > 0.5) labels.push({ x: q[0], y: q[1], s: text }); }
+  function box(cx, y0, cz, sx, sy, sz, col, a) {
+    var hx = sx / 2, hz = sz / 2, y1 = y0 + sy;
+    face([[cx - hx, y1, cz - hz], [cx + hx, y1, cz - hz], [cx + hx, y1, cz + hz], [cx - hx, y1, cz + hz]], col, [0, 1, 0], a);
+    face([[cx - hx, y0, cz + hz], [cx + hx, y0, cz + hz], [cx + hx, y1, cz + hz], [cx - hx, y1, cz + hz]], col, [0, 0, 1], a);
+    face([[cx + hx, y0, cz - hz], [cx - hx, y0, cz - hz], [cx - hx, y1, cz - hz], [cx + hx, y1, cz - hz]], col, [0, 0, -1], a);
+    face([[cx + hx, y0, cz + hz], [cx + hx, y0, cz - hz], [cx + hx, y1, cz - hz], [cx + hx, y1, cz + hz]], col, [1, 0, 0], a);
+    face([[cx - hx, y0, cz - hz], [cx - hx, y0, cz + hz], [cx - hx, y1, cz + hz], [cx - hx, y1, cz - hz]], col, [-1, 0, 0], a);
+  }
+  function prism(cx, cz, r, y0, y1, n, col, a, top) {
+    var topPts = [];
+    for (var i = 0; i < n; i++) {
+      var a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, am = (a0 + a1) / 2;
+      face([[cx + r * Math.cos(a0), y0, cz + r * Math.sin(a0)], [cx + r * Math.cos(a1), y0, cz + r * Math.sin(a1)],
+            [cx + r * Math.cos(a1), y1, cz + r * Math.sin(a1)], [cx + r * Math.cos(a0), y1, cz + r * Math.sin(a0)]],
+           col, [Math.cos(am), 0, Math.sin(am)], a);
+      topPts.push([cx + r * Math.cos(a0), y1, cz + r * Math.sin(a0)]);
+    }
+    if (top) face(topPts, col, [0, 1, 0], a);
+  }
+
+  /* world data */
+  var FW = 4, FD = 3, FH = 2.4, FP = 3.6;
+  var GREEN = [63, 157, 74], PALE = [172, 186, 100], YEL = [190, 160, 60], LAMP = [255, 154, 224], WATER = [143, 224, 255];
+  var PIPE = [[5.3, 0.3, -1.1], [4.85, 0.3, -0.45], [4.2, 0.45, 0], [3.4, 0.6, 0], [-3.4, 0.6, 0]];
+  var PIPE_LEN = [0], i0;
+  for (i0 = 1; i0 < PIPE.length; i0++) { var dd = sub(PIPE[i0], PIPE[i0 - 1]); PIPE_LEN.push(PIPE_LEN[i0 - 1] + Math.sqrt(dot(dd, dd))); }
+  function pipeAt(u) {
+    var d = u * PIPE_LEN[PIPE_LEN.length - 1], i = 1;
+    while (i < PIPE_LEN.length - 1 && PIPE_LEN[i] < d) i++;
+    var t = (d - PIPE_LEN[i - 1]) / (PIPE_LEN[i] - PIPE_LEN[i - 1]), a = PIPE[i - 1], b = PIPE[i];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+  var FLOW_N = 60, flowU = [], EMIT = [], drops = [], AIR_N = 26, air = [];
+  for (i0 = 0; i0 < FLOW_N; i0++) flowU.push(i0 / FLOW_N);
+  for (i0 = 0; i0 < 8; i0++) { EMIT.push(-2.8 + i0 * 0.8); for (var j0 = 0; j0 < 2; j0++) drops.push({ x: -2.8 + i0 * 0.8, z: j0 ? 0.03 : -0.03, y: 0.5 - Math.random() * 0.14, v: 0.5 + Math.random() * 0.3 }); }
+  for (i0 = 0; i0 < AIR_N; i0++) air.push({ x: -3.6 - (i0 % 9) * 0.5, y: 1.5 + ((i0 * 7) % 9 - 4) * 0.09, z: ((i0 * 5) % 9 - 4) * 0.1, v: 2 + (i0 % 5) * 0.25 });
+  var PLANTS = [];
+  for (var ix = 0; ix < 4; ix++) for (var iz = 0; iz < 2; iz++) PLANTS.push({ x: -2.4 + ix * 1.6, z: iz ? 0.6 : -0.6, a0: ix + iz, ph: (ix * 3 + iz * 5) % 6.28 });
+
+  function sceneStep(dt) {
+    S.t += dt;
+    S.fanSpin += ((S.fan ? 1 : 0) - S.fanSpin) * Math.min(1, dt * 4);
+    S.fanA += S.fanSpin * dt * 18;
+    S.flow += ((S.pump ? 1 : 0) - S.flow) * Math.min(1, dt * 4);
+    S.glow += ((S.led ? 1 : 0) - S.glow) * Math.min(1, dt * 5);
+    var drySt = clamp((40 - S.M) / 30, 0, 1), heatSt = clamp((S.T - 32) / 6, 0, 1);
+    S.stress += (Math.max(drySt, heatSt) - S.stress) * Math.min(1, dt * 2);
+    S.pale += (((S.B + (S.led ? LED_BOOST : 0)) < NEED ? 1 : 0) - S.pale) * Math.min(1, dt * 1.5);
+    for (var i = 0; i < FLOW_N; i++) flowU[i] = (flowU[i] + dt * 0.22 * S.flow) % 1;
+    for (var j = 0; j < drops.length; j++) { var d = drops[j]; d.y -= d.v * dt * 1.2 * (0.3 + S.flow); if (d.y < 0.36) d.y = 0.5; }
+    for (var k = 0; k < AIR_N; k++) { var a = air[k]; a.x -= a.v * S.fanSpin * dt; if (a.x < -7.5) a.x = -3.6 - (k % 4) * 0.3; }
+  }
+
+  function skyBodies(kk) {
+    var a = Math.asin(clamp(Math.pow(kk, 1 / 0.7), 0, 1));
+    return { sun: [10 * Math.cos(a), 3.6 * Math.sin(a) + 1.2, -9], sunVis: kk > 0.03, moon: [-5, 5.6, -9], moonA: clamp(1 - kk * 4, 0, 1) };
+  }
+
+  function buildScene(kk) {
+    var base = [], main = [], glass = [];
+    labels = [];
+    var dayK = 0.34 + 0.66 * kk, litK = Math.min(1, dayK + 0.5 * S.glow);
+    var heat = clamp((S.T - 26) / 10, 0, 1);
+
+    L = base; AMB = 1;
+    var gk = 0.35 + 0.65 * kk + 0.25 * S.glow * (1 - kk), gp = [], gi;
+    for (gi = 0; gi < 36; gi++) gp.push([16 * Math.cos(gi / 36 * 6.2832) + 1, 0, 16 * Math.sin(gi / 36 * 6.2832)]);
+    face(gp, [28 * gk, 67 * gk, 59 * gk], null, 1);
+    AMB = litK;
+    box(0, 0, 0, 6.6, 0.3, 2.4, [109, 81, 57], 1);
+    box(0, 0.3, 0, 6.4, 0.04, 2.2, lerpC([154, 118, 80], [36, 23, 15], S.M / 100), 1);
+    /* the fan's dark opening in the left wall */
+    AMB = 1;
+    var vent = [];
+    for (gi = 0; gi < 16; gi++) vent.push([-4.01, 1.5 + 0.55 * Math.sin(gi / 16 * 6.2832), 0.55 * Math.cos(gi / 16 * 6.2832)]);
+    face(vent, [10, 20, 19], null, 1);
+
+    L = main; AMB = dayK;
+    var fc = [207, 233, 224];
+    var bar = function (a, b) { line(a, b, 0.06, fc, 0.95); };
+    [[-FW, -FD], [FW, -FD], [FW, FD], [-FW, FD]].forEach(function (c) { bar([c[0], 0, c[1]], [c[0], FH, c[1]]); });
+    bar([-FW, 0, 0], [-FW, FP, 0]); bar([FW, 0, 0], [FW, FP, 0]);
+    [[-FW, -FD, FW, -FD], [FW, -FD, FW, FD], [FW, FD, -FW, FD], [-FW, FD, -FW, -FD]].forEach(function (s) {
+      bar([s[0], 0.02, s[1]], [s[2], 0.02, s[3]]); bar([s[0], FH, s[1]], [s[2], FH, s[3]]);
+    });
+    bar([-FW, FP, 0], [FW, FP, 0]);
+    [-4, -2, 0, 2, 4].forEach(function (x) { bar([x, FH, FD], [x, FP, 0]); bar([x, FP, 0], [x, FH, -FD]); });
+    [-2, 0, 2].forEach(function (x) { bar([x, 0, FD], [x, FH, FD]); bar([x, 0, -FD], [x, FH, -FD]); });
+
+    /* plants: droop when thirsty or hot, pale when dark */
+    AMB = litK;
+    var leafC = lerpC(lerpC(GREEN, PALE, S.pale), YEL, S.stress * 0.6), droop = 0.45 - S.stress * 1.1 - S.pale * 0.2;
+    PLANTS.forEach(function (p) {
+      var lean = 0.04, top = [p.x + lean, 0.34 + 0.95 * (1 - S.stress * 0.15), p.z];
+      line([p.x, 0.34, p.z], top, 0.07, lerpC([77, 154, 79], [140, 160, 90], S.pale).map(function (v) { return v * litK; }), 1);
+      for (var k = 0; k < 7; k++) {
+        var yy = 0.34 + 0.14 + k * 0.12, ang = k * 2.4 + p.a0, e = droop + Math.sin(S.t * 1.0 + p.ph + k) * 0.02 + Math.sin(S.t * 6 + k) * 0.03 * S.fanSpin;
+        var dir = [Math.cos(ang) * Math.cos(e), Math.sin(e), Math.sin(ang) * Math.cos(e)];
+        var perp = [-Math.sin(ang), 0, Math.cos(ang)], len = 0.52 - k * 0.015, w = 0.15;
+        var o = [p.x + lean * (yy - 0.34), yy, p.z];
+        var m = [o[0] + dir[0] * len * 0.45, o[1] + dir[1] * len * 0.45, o[2] + dir[2] * len * 0.45];
+        face([o, [m[0] + perp[0] * w, m[1], m[2] + perp[2] * w], [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len],
+              [m[0] - perp[0] * w, m[1], m[2] - perp[2] * w]], leafC, norm(cross(dir, perp)), 1, true);
+      }
+    });
+
+    /* LED grow light D1 */
+    AMB = dayK;
+    [-0.6, 0.6].forEach(function (z) {
+      box(0, 1.96, z, 5.8, 0.07, 0.22, [214, 218, 222], 1);
+      line([-2.5, 2.03, z], [-2.5, 3.1, z], 0.02, [150, 160, 165], 1);
+      line([2.5, 2.03, z], [2.5, 3.1, z], 0.02, [150, 160, 165], 1);
+      for (var li = 0; li < 11; li++) {
+        var lx = -2.5 + li * 0.5;
+        dotAt([lx, 1.93, z], 0.04, S.glow > 0.05 ? LAMP : [88, 78, 94], 1);
+        if (S.glow > 0.03) dotAt([lx, 1.9, z], 0.2, LAMP, 0.16 * S.glow);
+      }
+    });
+
+    /* DHT11 on a post, soil sensor in the bed, photoresistor on a post */
+    AMB = dayK;
+    line([-3.2, 0, -2.2], [-3.2, 1.1, -2.2], 0.05, [138, 148, 154], 1);
+    box(-3.2, 1.1, -2.2, 0.3, 0.42, 0.16, [47, 125, 225], 1);
+    box(0.8, 0.2, -0.95, 0.14, 0.58, 0.03, [216, 194, 122], 1);
+    box(0.8, 0.78, -0.95, 0.26, 0.26, 0.05, [47, 125, 225], 1);
+    line([3.3, 0, 1.8], [3.3, 1.3, 1.8], 0.05, [138, 148, 154], 1);
+    box(3.3, 1.3, 1.8, 0.3, 0.05, 0.22, [47, 125, 225], 1);
+    dotAt([3.3, 1.37, 1.8], 0.07, [214, 96, 56], 1);
+
+    /* Arduino brain with three status lights */
+    box(0, 0, 2.5, 1.1, 0.4, 0.7, [109, 81, 57], 1);
+    box(0, 0.4, 2.5, 1.0, 0.05, 0.6, [27, 122, 99], 1);
+    box(-0.1, 0.45, 2.4, 0.3, 0.05, 0.14, [21, 25, 26], 1);
+    dotAt([0.2, 0.51, 2.65], 0.045, S.fan ? [255, 143, 77] : [70, 70, 70], 1);
+    dotAt([0.33, 0.51, 2.65], 0.045, S.pump ? [98, 199, 230] : [70, 70, 70], 1);
+    dotAt([0.46, 0.51, 2.65], 0.045, S.led ? LAMP : [70, 70, 70], 1);
+
+    /* fan M1 on the left wall: ring, four blades, air flowing out */
+    AMB = 1;
+    var fcen = [-4, 1.5, 0], ring = [], rr;
+    for (rr = 0; rr <= 16; rr++) ring.push([-4, 1.5 + 0.58 * Math.sin(rr / 16 * 6.2832), 0.58 * Math.cos(rr / 16 * 6.2832)]);
+    for (rr = 0; rr < 16; rr++) seg(ring[rr], ring[rr + 1], 0.07, [154, 167, 173], 1);
+    for (var bl = 0; bl < 4; bl++) {
+      var th = S.fanA + bl * 1.5708, dv = [0, Math.sin(th), Math.cos(th)], pv = [0, Math.cos(th), -Math.sin(th)];
+      face([[fcen[0], fcen[1] + pv[1] * 0.06, fcen[2] + pv[2] * 0.06],
+            [fcen[0], fcen[1] + dv[1] * 0.5 + pv[1] * 0.14, fcen[2] + dv[2] * 0.5 + pv[2] * 0.14],
+            [fcen[0], fcen[1] + dv[1] * 0.5 - pv[1] * 0.04, fcen[2] + dv[2] * 0.5 - pv[2] * 0.04],
+            [fcen[0], fcen[1] - pv[1] * 0.06, fcen[2] - pv[2] * 0.06]], [242, 246, 247], null, 1);
+    }
+    dotAt(fcen, 0.08, [46, 58, 61], 1);
+    if (S.fanSpin > 0.05) air.forEach(function (a) { dotAt([a.x, a.y, a.z], 0.05, [200, 226, 235], 0.7 * S.fanSpin); });
+
+    /* water tank, pump M2, pipe, drips (on the right, outside) */
+    AMB = dayK;
+    prism(6.0, -1.3, 0.9, 0, 0.05, 20, [207, 233, 224], 1, true);
+    prism(6.0, -1.3, 0.8, 0.05, 1.5, 20, [58, 176, 224], 0.92, true);
+    prism(6.0, -1.3, 0.85, 0.05, 2.0, 20, [207, 233, 224], 0.2, false);
+    box(4.85, 0, -0.45, 0.6, 0.36, 0.44, [47, 125, 225], 1);
+    for (var pb = 0; pb < 3; pb++) {
+      var ba = S.fanA * 1.2 * (S.flow > 0.1 ? 1 : 0) + pb * 2.094;
+      seg([4.85, 0.4, -0.45], [4.85 + Math.cos(ba) * 0.2, 0.4, -0.45 + Math.sin(ba) * 0.2], 0.05, [242, 246, 247], 1);
+    }
+    for (var pi = 1; pi < PIPE.length; pi++) line(PIPE[pi - 1], PIPE[pi], 0.09, [34, 42, 44], 1);
+    EMIT.forEach(function (x) { seg([x, 0.6, 0], [x, 0.5, 0], 0.05, [34, 42, 44], 1); });
+    if (S.flow > 0.02) {
+      for (var fi = 0; fi < FLOW_N; fi++) dotAt(pipeAt(flowU[fi]), 0.055, WATER, S.flow * 0.95);
+      drops.forEach(function (d) { dotAt([d.x, d.y, d.z], 0.045, WATER, S.flow * 0.95); });
+    }
+
+    AMB = 1;
+    label([-3.2, 1.8, -2.2], '溫度計 DHT11'); label([-4, 2.3, 0], '風扇 M1');
+    label([0.8, 1.35, -0.95], '土壤感測器'); label([3.3, 1.75, 1.8], '光敏電阻');
+    label([-2.2, 2.45, 0.6], 'LED 小太陽 D1'); label([0, 0.95, 2.5], '大腦 Arduino');
+    label([6.0, 2.35, -1.3], '水箱'); label([4.85, 0.95, -0.45], '抽水馬達 M2');
+
+    /* glass, tinted warm when it is hot; light volume under the LED bars */
+    L = glass;
+    var gc = lerpC([190, 234, 223], [255, 170, 100], heat), ga = 0.085 + 0.07 * heat;
+    face([[-FW, 0, FD], [FW, 0, FD], [FW, FH, FD], [-FW, FH, FD]], gc, null, ga);
+    face([[-FW, 0, -FD], [FW, 0, -FD], [FW, FH, -FD], [-FW, FH, -FD]], gc, null, ga);
+    face([[-FW, 0, -FD], [-FW, 0, FD], [-FW, FH, FD], [-FW, FH, -FD]], gc, null, ga);
+    face([[FW, 0, -FD], [FW, 0, FD], [FW, FH, FD], [FW, FH, -FD]], gc, null, ga);
+    face([[-FW, FH, FD], [FW, FH, FD], [FW, FP, 0], [-FW, FP, 0]], gc, null, ga);
+    face([[-FW, FH, -FD], [FW, FH, -FD], [FW, FP, 0], [-FW, FP, 0]], gc, null, ga);
+    face([[-FW, FH, -FD], [-FW, FH, FD], [-FW, FP, 0]], gc, null, ga);
+    face([[FW, FH, -FD], [FW, FH, FD], [FW, FP, 0]], gc, null, ga);
+    if (S.glow > 0.03) {
+      [-0.6, 0.6].forEach(function (z) {
+        face([[-2.9, 1.95, z + 0.1], [2.9, 1.95, z + 0.1], [3.3, 0.36, z + 1.1], [-3.3, 0.36, z + 1.1]], LAMP, null, 0.11 * S.glow);
+        face([[-2.9, 1.95, z - 0.1], [2.9, 1.95, z - 0.1], [3.3, 0.36, z - 1.1], [-3.3, 0.36, z - 1.1]], LAMP, null, 0.11 * S.glow);
+      });
+    }
+    return [base, main, glass];
+  }
+
+  function flush(list) {
+    list.sort(function (a, b) { return b.z - a.z; });
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (it.t === 0) {
+        g.beginPath(); g.moveTo(it.p[0][0], it.p[0][1]);
+        for (var k = 1; k < it.p.length; k++) g.lineTo(it.p[k][0], it.p[k][1]);
+        g.closePath(); g.fillStyle = it.f; g.fill();
+        if (it.solid) { g.strokeStyle = it.f; g.lineWidth = 0.8; g.stroke(); }
+      } else if (it.t === 1) {
+        g.strokeStyle = it.f; g.lineWidth = it.w; g.beginPath(); g.moveTo(it.a[0], it.a[1]); g.lineTo(it.b[0], it.b[1]); g.stroke();
+      } else {
+        g.fillStyle = it.f; g.beginPath(); g.arc(it.x, it.y, it.r, 0, 6.2832); g.fill();
+      }
+    }
+  }
+
+  function render() {
+    setupCam();
+    var kk = clamp(S.B / 1023, 0, 1), bodies = skyBodies(kk), heat = clamp((S.amb - 24) / 16, 0, 1);
+    LIGHT = norm(bodies.sun[1] > 1.4 ? bodies.sun : [0.2, 1, 0.3]);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var top = lerpC([6, 10, 20], [64, 118, 150], Math.pow(kk, 0.8)), bot = lerpC([12, 24, 30], [150, 190, 190], Math.pow(kk, 0.8));
+    var sky = g.createLinearGradient(0, 0, 0, VH);
+    sky.addColorStop(0, rgba(top, 1)); sky.addColorStop(1, rgba(bot, 1));
+    g.fillStyle = sky; g.fillRect(0, 0, VW, VH);
+    if (kk < 0.25) {
+      var sa = (0.25 - kk) * 3.2;
+      for (var si = 0; si < 40; si++) {
+        g.fillStyle = 'rgba(230,240,255,' + (sa * (0.4 + 0.6 * ((si * 7) % 10) / 10)).toFixed(2) + ')';
+        g.fillRect(((si * 97) % 100) / 100 * VW, ((si * 53) % 60) / 100 * VH, 1.6, 1.6);
+      }
+    }
+    var sp = proj(bodies.sun);
+    if (bodies.sunVis && sp[2] > 0.5) {
+      var rad = 0.9 * FOC / sp[2] * (0.85 + 0.5 * heat), sc = lerpC([255, 211, 122], [255, 140, 70], heat);
+      var gl = g.createRadialGradient(sp[0], sp[1], 0, sp[0], sp[1], rad * 3.4);
+      gl.addColorStop(0, rgba(sc, 0.2 + 0.35 * heat)); gl.addColorStop(1, rgba(sc, 0));
+      g.fillStyle = gl; g.beginPath(); g.arc(sp[0], sp[1], rad * 3.4, 0, 6.2832); g.fill();
+      g.fillStyle = rgba(sc, 1); g.beginPath(); g.arc(sp[0], sp[1], rad, 0, 6.2832); g.fill();
+    }
+    if (bodies.moonA > 0.02) {
+      var mp = proj(bodies.moon);
+      if (mp[2] > 0.5) {
+        var mr = 0.6 * FOC / mp[2];
+        g.globalAlpha = bodies.moonA;
+        g.fillStyle = '#dfe8f2'; g.beginPath(); g.arc(mp[0], mp[1], mr, 0, 6.2832); g.fill();
+        g.fillStyle = rgba(top, 1); g.beginPath(); g.arc(mp[0] + mr * 0.45, mp[1] - mr * 0.1, mr * 0.85, 0, 6.2832); g.fill();
+        g.globalAlpha = 1;
+      }
+    }
+    var parts = buildScene(kk);
+    flush(parts[0]); flush(parts[1]); flush(parts[2]);
+
+    g.font = '600 12px ' + getComputedStyle(document.body).fontFamily;
+    g.textBaseline = 'middle'; g.textAlign = 'center';
+    labels.forEach(function (lb) {
+      var w = g.measureText(lb.s).width + 14, h = 22, x = lb.x - w / 2, y = lb.y - h / 2;
+      g.fillStyle = 'rgba(11,21,20,0.85)'; g.strokeStyle = '#3b6a60'; g.lineWidth = 1;
+      g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 6); else g.rect(x, y, w, h);
+      g.fill(); g.stroke();
+      g.fillStyle = '#e4f1ed'; g.fillText(lb.s, lb.x, lb.y + 0.5);
+    });
+  }
+
+  /* ---------- camera orbit input ---------- */
+  var ptrs = {}, pinch = 0;
+  canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; cam.auto = false; });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return;
+    var ids = Object.keys(ptrs);
+    if (ids.length === 2) {
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) cam.r = clamp(cam.r * pinch / d, 8, 26);
+      pinch = d; return;
+    }
+    cam.theta -= (e.clientX - p.x) * 0.006;
+    cam.phi = clamp(cam.phi - (e.clientY - p.y) * 0.006, 0.3, 1.5);
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  });
+  var endPtr = function (e) { delete ptrs[e.pointerId]; pinch = 0; };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); cam.auto = false; cam.r = clamp(cam.r * (1 + e.deltaY * 0.001), 8, 26); }, { passive: false });
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    VW = Math.max(1, stage.clientWidth); VH = Math.max(1, stage.clientHeight);
+    canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else window.addEventListener('resize', resize);
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    simulate(dt); sceneStep(dt);
+    if (cam.auto) cam.theta = -0.55 + Math.sin(S.t * 0.2) * 0.45;
+    hud(); render();
+    requestAnimationFrame(frame);
+  }
+  resize();
+  if (VW < 600) { S.labels = false; $('lbl').setAttribute('aria-pressed', 'false'); cam.r = 11.5; }
+  simulate(0.01); S.fanSpin = S.fan ? 1 : 0; S.flow = S.pump ? 1 : 0; S.glow = S.led ? 1 : 0;
+  hud(); render();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
