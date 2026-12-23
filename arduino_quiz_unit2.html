@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>國小五六年級 Arduino 程式設計線上測驗（第二單元）</title>
+  <style>
+    :root {
+      --primary: #00979D;
+      --primary-dark: #007A7E;
+      --accent: #E47128;
+      --bg: #F4F7F8;
+      --card: #FFFFFF;
+      --text: #333333;
+      --correct: #2E7D32;
+      --correct-bg: #E8F5E9;
+      --wrong: #C62828;
+      --wrong-bg: #FFEBEE;
+    }
+
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; line-height: 1.6; }
+    .container { max-width: 850px; margin: 0 auto; }
+
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white;
+      padding: 25px 30px;
+      border-radius: 15px;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(0, 151, 157, 0.25);
+      margin-bottom: 25px;
+    }
+    header h1 { margin: 0 0 8px 0; font-size: 1.8rem; }
+    header p { margin: 0; opacity: 0.9; font-size: 1rem; }
+
+    .student-info {
+      background: var(--card);
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .input-group { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
+    .input-group label { font-weight: bold; white-space: nowrap; }
+    .input-group input {
+      width: 100%; padding: 10px 12px; border: 2px solid #DDD; border-radius: 8px; font-size: 1rem;
+    }
+    .input-group input:focus { border-color: var(--primary); outline: none; }
+    .timer-badge {
+      background: #FFF3E0; color: var(--accent); font-weight: bold;
+      padding: 8px 16px; border-radius: 20px; font-size: 1.05rem;
+    }
+
+    .question-card {
+      background: var(--card);
+      padding: 20px 25px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      margin-bottom: 18px;
+      border-left: 6px solid var(--primary);
+    }
+    .question-card.unanswered { border-left-color: var(--accent); background-color: #FFFDF9; }
+    .question-card.is-correct { border-left-color: var(--correct); }
+    .question-card.is-wrong { border-left-color: var(--wrong); }
+
+    .q-title { font-weight: bold; font-size: 1.12rem; margin-bottom: 14px; white-space: pre-line; }
+    .options { display: flex; flex-direction: column; gap: 10px; }
+    .option-label {
+      display: flex; align-items: center; padding: 12px 15px;
+      border: 2px solid #EAEAEA; border-radius: 8px; cursor: pointer;
+      transition: all 0.15s;
+    }
+    .option-label:hover { background-color: #F0FAFA; border-color: var(--primary); }
+    .option-label input[type="radio"] { margin-right: 12px; transform: scale(1.2); accent-color: var(--primary); }
+
+    .option-label.correct-ans { background-color: var(--correct-bg); border-color: var(--correct); color: var(--correct); font-weight: bold; }
+    .option-label.wrong-ans { background-color: var(--wrong-bg); border-color: var(--wrong); color: var(--wrong); text-decoration: line-through; }
+    .feedback-tag { display: inline-block; margin-top: 10px; font-size: 0.95rem; font-weight: bold; }
+
+    .btn-area { text-align: center; margin: 30px 0; }
+    button {
+      background-color: var(--primary); color: white; border: none;
+      padding: 15px 40px; font-size: 1.2rem; font-weight: bold;
+      border-radius: 30px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,151,157,0.3);
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background-color: var(--primary-dark); transform: translateY(-2px); }
+    button:disabled { background-color: #AAA; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-retry { background-color: var(--accent); margin-left: 10px; }
+    .btn-retry:hover { background-color: #C85D19; }
+
+    #result-section {
+      display: none;
+      background: var(--card);
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      margin-bottom: 30px;
+      text-align: center;
+      border-top: 8px solid var(--accent);
+    }
+    .score-display { font-size: 3.2rem; font-weight: bold; color: var(--primary); margin: 10px 0; }
+    .rank-summary { font-size: 1.25rem; color: #444; margin-bottom: 25px; }
+    .rank-highlight { color: var(--accent); font-weight: bold; font-size: 1.5rem; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; text-align: center; }
+    th, td { padding: 12px; border-bottom: 1px solid #EEE; }
+    th { background-color: var(--primary); color: white; }
+    tr.current-user { background-color: #FFF8E1; font-weight: bold; color: #D84315; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>🤖 Arduino 程式設計線上挑戰賽</h1>
+    <p>國小五、六年級適用｜第二單元：基礎程式結構與 LED 控制（第 26～50 題，滿分 100 分）</p>
+  </header>
+
+  <div id="result-section">
+    <h2>🎉 測驗完成！成績結算</h2>
+    <div class="score-display"><span id="final-score">0</span> 分</div>
+    <div class="rank-summary">
+      你答對了 <strong id="correct-count">0</strong> / 25 題，耗時 <strong id="time-spent">0</strong> 秒<br>
+      目前即時排名：第 <span class="rank-highlight" id="user-rank">-</span> 名（共 <span id="total-players">0</span> 人參與）
+    </div>
+
+    <h3>🏆 第二單元即時英雄榜（依分數與作答速度排序）</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>名次</th>
+          <th>班級</th>
+          <th>姓名</th>
+          <th>得分</th>
+          <th>作答時間</th>
+        </tr>
+      </thead>
+      <tbody id="leaderboard-body"></tbody>
+    </table>
+
+    <div style="margin-top: 25px;">
+      <button type="button" onclick="scrollToReview()">往下檢視錯題解析 ⬇️</button>
+      <button type="button" class="btn-retry" onclick="location.reload()">重新挑戰一次 🔄</button>
+    </div>
+  </div>
+
+  <div class="student-info">
+    <div class="input-group">
+      <label for="student-class">班級：</label>
+      <input type="text" id="student-class" placeholder="例如：五年甲班">
+    </div>
+    <div class="input-group">
+      <label for="student-name">姓名：</label>
+      <input type="text" id="student-name" placeholder="請輸入你的名字">
+    </div>
+    <div class="timer-badge">⏱️ 計時：<span id="timer">0</span> 秒</div>
+  </div>
+
+  <form id="quiz-form">
+    <div id="questions-container"></div>
+    <div class="btn-area">
+      <button type="button" id="submit-btn" onclick="submitQuiz()">交卷並查看分數與排名 🚀</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  const questions = [
+    { q: "26. 在 Arduino 程式中，哪一個區塊的程式碼在開機或按重置鍵後「只會執行一次」？", options: ["(A) void loop()", "(B) void setup()", "(C) delay()", "(D) digitalWrite()"], answer: 1 },
+    { q: "27. 在 Arduino 程式中，哪一個區塊的程式碼會「不斷重複循環執行」，直到電源關閉為止？", options: ["(A) void setup()", "(B) void loop()", "(C) pinMode()", "(D) int"], answer: 1 },
+    { q: "28. 如果我們希望讓 LED 燈不斷閃爍，應該把點亮和熄滅的程式寫在哪一個區塊裡面？", options: ["(A) void setup()", "(B) void loop()", "(C) 寫在程式最底下的外面", "(D) 寫在註解裡面"], answer: 1 },
+    { q: "29. 指令 pinMode(13, OUTPUT); 代表什麼意思？", options: ["(A) 設定第 13 號腳位為「輸出」模式", "(B) 設定第 13 號腳位為「輸入」模式", "(C) 讓第 13 號腳位等待 13 秒", "(D) 關閉第 13 號腳位的電源"], answer: 0 },
+    { q: "30. 在程式中使用 LED 燈或蜂鳴器前，必須先在 setup() 中用 pinMode() 設定成哪一種模式？", options: ["(A) INPUT（輸入）", "(B) OUTPUT（輸出）", "(C) ANALOG（類比）", "(D) RESET（重置）"], answer: 1 },
+    { q: "31. 指令 digitalWrite(8, HIGH); 的作用是什麼？", options: ["(A) 讀取第 8 號腳位的按鈕狀態", "(B) 讓數位第 8 號腳位輸出高電位（亮燈/通電）", "(C) 讓數位第 8 號腳位關閉電源（熄燈）", "(D) 把程式上傳到第 8 號腳位"], answer: 1 },
+    { q: "32. 如果想讓接在數位第 7 號腳位的 LED 燈「熄滅」，應該使用哪一行指令？", options: ["(A) digitalWrite(7, HIGH);", "(B) digitalWrite(7, LOW);", "(C) pinMode(7, INPUT);", "(D) delay(7);"], answer: 1 },
+    { q: "33. 在 Arduino 程式中，delay(1000); 代表讓程式暫停等待多久時間？", options: ["(A) 1000 秒", "(B) 100 秒", "(C) 10 秒", "(D) 1 秒（1000 毫秒）"], answer: 3 },
+    { q: "34. 如果想要讓 LED 燈亮起「0.5 秒」後再熄滅，應該使用哪一個延遲指令？", options: ["(A) delay(0.5);", "(B) delay(5);", "(C) delay(50);", "(D) delay(500);"], answer: 3 },
+    { q: "35. 若程式中寫了 delay(2500);，請問這樣代表暫停幾秒鐘？", options: ["(A) 0.25 秒", "(B) 2.5 秒", "(C) 25 秒", "(D) 2500 秒"], answer: 1 },
+    { q: "36. 觀察下面這段程式，如果忘記寫第二個 delay(1000);，執行時會看到什麼現象？\ndigitalWrite(13, HIGH);\ndelay(1000);\ndigitalWrite(13, LOW);", options: ["(A) LED 燈會慢速閃爍", "(B) LED 燈看起來一直亮著（因為熄滅時間太短，眼睛看不出來）", "(C) LED 燈完全不會亮", "(D) 開發板會立刻當機"], answer: 1 },
+    { q: "37. 在 Arduino C++ 文字程式中，幾乎每一行指令的最後面都要加上哪一個標點符號作為結束？", options: ["(A) 句號 。", "(B) 逗號 ,", "(C) 分號 ;", "(D) 問號 ?"], answer: 2 },
+    { q: "38. 在程式中輸入兩個斜線「//」開頭的文字（例如：// 點亮紅燈），這行文字的作用是什麼？", options: ["(A) 讓電腦執行兩次", "(B) 寫給人看的「註解」，電腦執行時會自動跳過不理它", "(C) 代表除法運算", "(D) 會讓 LED 燈閃爍兩下"], answer: 1 },
+    { q: "39. 在 Arduino 程式裡，大括號 { } 的主要功能是什麼？", options: ["(A) 用來裝飾程式，沒有實際功能", "(B) 用來包住同一個程式區塊（例如 setup 或 loop 裡面的所有指令）", "(C) 用來表示數學的乘法", "(D) 用來顯示文字訊息"], answer: 1 },
+    { q: "40. 撰寫 Arduino 文字程式時，關於英文大小寫的規則，下列哪一項正確？", options: ["(A) 大小寫完全沒差，隨便寫都可以", "(B) 嚴格區分大小寫，例如 digitalWrite 的 W 必須大寫", "(C) 全部都要用大寫英文字母", "(D) 全部都要用小寫英文字母"], answer: 1 },
+    { q: "41. Arduino Uno 開發板本身在「數位第 13 號腳位」旁邊內建了一顆小 LED 燈（標示為 L），它的用途是什麼？", options: ["(A) 只能用來當作電源開關燈", "(B) 不用外接麵包板和電線，就能直接測試第 13 腳位的亮滅程式", "(C) 只有連接網路時才會亮", "(D) 溫度太高時才會亮"], answer: 1 },
+    { q: "42. 小明想用 Arduino 製作「路口紅綠燈」，正常交通號誌的亮燈順序應該是哪一種？", options: ["(A) 紅燈 → 黃燈 → 綠燈", "(B) 綠燈 → 黃燈 → 紅燈", "(C) 黃燈 → 綠燈 → 紅燈", "(D) 紅燈、黃燈、綠燈同時全亮"], answer: 1 },
+    { q: "43. 在製作紅綠燈程式時，當「綠燈亮起」的同時，紅燈和黃燈應該設定為哪一種狀態？", options: ["(A) 全部設定為 HIGH", "(B) 全部設定為 LOW（熄滅）", "(C) 不用管它們的狀態", "(D) 設定為 INPUT"], answer: 1 },
+    { q: "44. 如果我們想用「變數」來記住紅燈接在第 4 號腳位（例如：int redPin = 4;），使用變數最大的好處是什麼？", options: ["(A) 燈泡會變得比較省電", "(B) 以後如果改接別的腳位，只要修改最前面那一行數字就好，不用逐行改", "(C) 可以讓程式不需要 USB 線就能上傳", "(D) 變數可以讓一顆 LED 變成三種顏色"], answer: 1 },
+    { q: "45. 在程式宣告 int led = 10; 中，「int」代表這個變數用來儲存哪一種資料？", options: ["(A) 整數數字", "(B) 小數點數字", "(C) 一段長文章", "(D) 圖片檔案"], answer: 0 },
+    { q: "46. 除了用 HIGH 和 LOW 控制數位腳位，我們也可以用哪一組指令來「調整 LED 燈的亮度強弱（類比輸出 PWM）」？", options: ["(A) digitalRead()", "(B) analogWrite()", "(C) pinMode()", "(D) Serial.begin()"], answer: 1 },
+    { q: "47. Arduino Uno 開發板上，只有哪些數位腳位旁邊印有波浪符號「~」，支援 analogWrite() 調整亮度或速度？", options: ["(A) 所有 0 到 13 號腳位都有", "(B) 3、5、6、9、10、11 號腳位", "(C) 只有 0 和 1 號腳位", "(D) 只有 GND 和 5V 腳位"], answer: 1 },
+    { q: "48. 使用 analogWrite(9, 數值); 控制 LED 亮度時，括號裡面的亮度數值範圍是多少？", options: ["(A) 0 到 10", "(B) 0 到 100", "(C) 0 到 255（0 最暗、255 最亮）", "(D) 0 到 1023"], answer: 2 },
+    { q: "49. 想要製作像蘋果電腦待機指示燈一樣「慢慢變亮、再慢慢變暗」的呼吸燈效果，最適合搭配哪一種程式概念？", options: ["(A) 只用 digitalWrite() 切換開與關", "(B) 搭配迴圈（for）與 analogWrite() 逐步改變亮度數值", "(C) 一直按開發板上的 RESET 按鈕", "(D) 把電阻拔掉"], answer: 1 },
+    { q: "50. 我們常在程式裡寫 Serial.begin(9600); 與 Serial.println(\"Hello\");，這兩行指令的功能是什麼？", options: ["(A) 讓蜂鳴器發出 9600 赫茲的聲音", "(B) 開啟序列埠通訊，把文字或感測器數值傳回電腦螢幕上顯示", "(C) 讓程式等待 9600 秒", "(D) 把 LED 燈的亮度調到 9600"], answer: 1 }
+  ];
+
+  const defaultLeaderboard = [
+    { className: "六年乙班", name: "程式小博士", score: 96, time: 150, isCurrent: false },
+    { className: "五年丙班", name: "創客星人", score: 92, time: 175, isCurrent: false },
+    { className: "六年甲班", name: "紅綠燈大師", score: 84, time: 160, isCurrent: false },
+    { className: "五年甲班", name: "積木小玩家", score: 80, time: 205, isCurrent: false },
+    { className: "六年丙班", name: "電路工程師", score: 72, time: 190, isCurrent: false }
+  ];
+
+  let secondsElapsed = 0;
+  let timerInterval = null;
+  let isSubmitted = false;
+
+  document.addEventListener("DOMContentLoaded", function() {
+    const container = document.getElementById("questions-container");
+
+    questions.forEach(function(item, qIndex) {
+      const card = document.createElement("div");
+      card.className = "question-card";
+      card.id = "q-card-" + qIndex;
+
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "q-title";
+      titleDiv.textContent = item.q;
+      card.appendChild(titleDiv);
+
+      const optionsDiv = document.createElement("div");
+      optionsDiv.className = "options";
+
+      item.options.forEach(function(optText, optIndex) {
+        const label = document.createElement("label");
+        label.className = "option-label";
+        label.id = "opt-label-" + qIndex + "-" + optIndex;
+
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "q" + qIndex;
+        radio.value = String(optIndex);
+        radio.addEventListener("change", function() {
+          document.getElementById("q-card-" + qIndex).classList.remove("unanswered");
+        });
+
+        const spanText = document.createElement("span");
+        spanText.textContent = optText;
+
+        label.appendChild(radio);
+        label.appendChild(spanText);
+        optionsDiv.appendChild(label);
+      });
+
+      card.appendChild(optionsDiv);
+
+      const feedbackDiv = document.createElement("div");
+      feedbackDiv.className = "feedback-tag";
+      feedbackDiv.id = "feedback-" + qIndex;
+      card.appendChild(feedbackDiv);
+
+      container.appendChild(card);
+    });
+
+    timerInterval = setInterval(function() {
+      secondsElapsed++;
+      document.getElementById("timer").textContent = String(secondsElapsed);
+    }, 1000);
+  });
+
+  function submitQuiz() {
+    if (isSubmitted) return;
+
+    const studentClass = document.getElementById("student-class").value.trim() || "未填班級";
+    const studentName = document.getElementById("student-name").value.trim();
+
+    if (!studentName) {
+      alert("請先輸入你的「姓名」再交卷喔！");
+      document.getElementById("student-name").focus();
+      return;
+    }
+
+    let firstUnanswered = -1;
+    questions.forEach(function(_, idx) {
+      const selected = document.querySelector('input[name="q' + idx + '"]:checked');
+      const card = document.getElementById("q-card-" + idx);
+      if (!selected) {
+        card.classList.add("unanswered");
+        if (firstUnanswered === -1) firstUnanswered = idx;
+      }
+    });
+
+    if (firstUnanswered !== -1) {
+      alert("還有題目沒有作答喔！請完成第 " + (firstUnanswered + 26) + " 題（已用橘色邊框標示）。");
+      document.getElementById("q-card-" + firstUnanswered).scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    clearInterval(timerInterval);
+    isSubmitted = true;
+    document.getElementById("submit-btn").disabled = true;
+    document.getElementById("student-class").disabled = true;
+    document.getElementById("student-name").disabled = true;
+
+    let correctCount = 0;
+    const pointsPerQuestion = 100 / questions.length;
+
+    questions.forEach(function(item, idx) {
+      const selected = document.querySelector('input[name="q' + idx + '"]:checked');
+      const userAns = parseInt(selected.value, 10);
+      const card = document.getElementById("q-card-" + idx);
+      const feedback = document.getElementById("feedback-" + idx);
+
+      document.querySelectorAll('input[name="q' + idx + '"]').forEach(function(radio) {
+        radio.disabled = true;
+      });
+
+      document.getElementById("opt-label-" + idx + "-" + item.answer).classList.add("correct-ans");
+
+      if (userAns === item.answer) {
+        correctCount++;
+        card.classList.add("is-correct");
+        feedback.textContent = "✅ 答對了！";
+        feedback.style.color = "var(--correct)";
+      } else {
+        card.classList.add("is-wrong");
+        document.getElementById("opt-label-" + idx + "-" + userAns).classList.add("wrong-ans");
+        feedback.textContent = "❌ 答錯囉！正確答案是 " + item.options[item.answer];
+        feedback.style.color = "var(--wrong)";
+      }
+    });
+
+    const finalScore = Math.round(correctCount * pointsPerQuestion);
+
+    let savedRecords = [];
+    try {
+      const raw = localStorage.getItem("arduino_quiz_unit2_records");
+      if (raw) {
+        savedRecords = JSON.parse(raw);
+      }
+    } catch (e) {
+      savedRecords = [];
+    }
+    savedRecords.forEach(function(r) { r.isCurrent = false; });
+
+    const currentRecord = {
+      className: studentClass,
+      name: studentName,
+      score: finalScore,
+      time: secondsElapsed,
+      isCurrent: true
+    };
+    savedRecords.push(currentRecord);
+    try {
+      localStorage.setItem("arduino_quiz_unit2_records", JSON.stringify(savedRecords));
+    } catch (e) {}
+
+    const allPlayers = defaultLeaderboard.concat(savedRecords).sort(function(a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.time - b.time;
+    });
+
+    const userRank = allPlayers.findIndex(function(p) { return p.isCurrent; }) + 1;
+
+    document.getElementById("final-score").textContent = String(finalScore);
+    document.getElementById("correct-count").textContent = String(correctCount);
+    document.getElementById("time-spent").textContent = String(secondsElapsed);
+    document.getElementById("user-rank").textContent = String(userRank);
+    document.getElementById("total-players").textContent = String(allPlayers.length);
+
+    const tbody = document.getElementById("leaderboard-body");
+    tbody.textContent = "";
+    allPlayers.forEach(function(player, index) {
+      const rank = index + 1;
+      let rankBadge = String(rank);
+      if (rank === 1) rankBadge = "🥇 1";
+      else if (rank === 2) rankBadge = "🥈 2";
+      else if (rank === 3) rankBadge = "🥉 3";
+
+      const tr = document.createElement("tr");
+      if (player.isCurrent) tr.className = "current-user";
+
+      const tdRank = document.createElement("td");
+      tdRank.textContent = rankBadge;
+
+      const tdClass = document.createElement("td");
+      tdClass.textContent = player.className;
+
+      const tdName = document.createElement("td");
+      tdName.textContent = player.name + (player.isCurrent ? "（你）" : "");
+
+      const tdScore = document.createElement("td");
+      const strongScore = document.createElement("strong");
+      strongScore.textContent = player.score + " 分";
+      tdScore.appendChild(strongScore);
+
+      const tdTime = document.createElement("td");
+      tdTime.textContent = player.time + " 秒";
+
+      tr.appendChild(tdRank);
+      tr.appendChild(tdClass);
+      tr.appendChild(tdName);
+      tr.appendChild(tdScore);
+      tr.appendChild(tdTime);
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById("result-section").style.display = "block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function scrollToReview() {
+    document.getElementById("q-card-0").scrollIntoView({ behavior: "smooth" });
+  }
+</script>
+
+</body>
+</html>
